@@ -1,122 +1,120 @@
 import { render, screen } from "@testing-library/react";
+import { vi } from "vitest";
 import App from "./App";
 import {
-  normalizeWiktionaryResponse,
   normalizeFreeDictionaryResponse,
-  extractPronunciationText,
-} from "./components/Dictionary";
+  normalizeMerriamWebsterResponse,
+} from "./api/merriamWebster";
+
+vi.mock("axios", () => ({
+  default: {
+    get: vi.fn().mockResolvedValue({
+      data: { dictionary: [], thesaurus: [] },
+    }),
+  },
+}));
 
 test("renders app heading", () => {
   render(<App />);
-  expect(screen.getByText(/what word piques your interest/i)).toBeInTheDocument();
+  expect(
+    screen.getByText(/what word piques your interest/i),
+  ).toBeInTheDocument();
 });
 
-test("extracts pronunciation text from raw Wiktionary source", () => {
-  const raw = `===Pronunciation===\n* {{IPA|en|/iːsˈθɛ.tɪk/|key}}\n===Adjective===`;
+test("normalizes Merriam-Webster definitions, examples, pronunciation, audio, synonyms, and antonyms", () => {
+  const dictionaryEntries = [
+    {
+      meta: { id: "voluminous" },
+      hwi: {
+        prs: [{ mw: "və-ˈlü-mə-nəs", sound: { audio: "volumi02" } }],
+      },
+      fl: "adjective",
+      def: [
+        {
+          sseq: [
+            [
+              [
+                "sense",
+                {
+                  dt: [
+                    ["text", "{bc}having great {sx|volume||}"],
+                    ["vis", [{ t: "a {wi}voluminous{/wi} room" }]],
+                  ],
+                },
+              ],
+            ],
+          ],
+        },
+      ],
+      shortdef: ["having or marked by great volume : large"],
+    },
+  ];
+  const thesaurusEntries = [
+    {
+      fl: "adjective",
+      meta: {
+        syns: [["ample", "large"]],
+        ants: [["small"]],
+      },
+    },
+  ];
 
-  expect(extractPronunciationText(raw)).toBe("/iːsˈθɛ.tɪk/");
+  const result = normalizeMerriamWebsterResponse(
+    "voluminous",
+    dictionaryEntries,
+    thesaurusEntries,
+  );
+
+  expect(result.word).toBe("voluminous");
+  expect(result.phonetics[0].text).toBe("və-ˈlü-mə-nəs");
+  expect(result.phonetics[0].audio).toBe(
+    "https://media.merriam-webster.com/audio/prons/en/us/mp3/v/volumi02.mp3",
+  );
+  expect(result.meanings[0].partOfSpeech).toBe("adjective");
+  expect(result.meanings[0].definitions[0]).toMatchObject({
+    definition: "having or marked by great volume : large",
+    example: "a voluminous room",
+  });
+  expect(result.meanings[0].synonyms).toEqual(["ample", "large"]);
+  expect(result.meanings[0].antonyms).toEqual(["small"]);
 });
 
-test("normalizes Wikimedia Wiktionary payload into app-friendly data", () => {
-  const payload = {
-    en: [
+test("returns no result for Merriam-Webster spelling suggestions", () => {
+  expect(
+    normalizeMerriamWebsterResponse("voluminos", ["voluminous"]),
+  ).toBeNull();
+});
+
+test("normalizes free dictionary data and Datamuse related-word fallbacks", () => {
+  const result = normalizeFreeDictionaryResponse(
+    "cat",
+    [
       {
-        partOfSpeech: "Noun",
-        language: "English",
-        definitions: [
+        word: "cat",
+        phonetics: [{ text: "/kæt/", audio: "https://example.com/cat.mp3" }],
+        meanings: [
           {
-            definition: "<span>A fruit with seeds.</span>",
-            parsedExamples: [{ example: "<i>apple</i> is sweet" }],
+            partOfSpeech: "noun",
+            definitions: [
+              {
+                definition: "A small domesticated feline.",
+                example: "The cat slept.",
+                synonyms: ["feline"],
+              },
+            ],
           },
         ],
       },
     ],
-  };
-
-  const normalized = normalizeWiktionaryResponse(
-    "apple",
-    payload,
-    [{ title: "File:apple.wav", type: "audio" }],
-    "/ˈæp.əl/",
+    { synonyms: ["kitty"], antonyms: ["dog"] },
   );
 
-  expect(normalized).not.toBeNull();
-  expect(normalized.word).toBe("apple");
-  expect(normalized.meanings[0].partOfSpeech).toBe("Noun");
-  expect(normalized.meanings[0].definitions[0].definition).toBe("A fruit with seeds.");
-  expect(normalized.phonetics[0].text).toBe("/ˈæp.əl/");
-  expect(normalized.phonetics[0].audio).toContain("apple.wav");
-});
-
-test("normalizes free dictionary payload into app-friendly data", () => {
-  const payload = {
-    word: "hello",
-    entries: [
-      {
-        partOfSpeech: "interjection",
-        pronunciations: [
-          { text: "/həˈloʊ/", audio: "https://example.com/hello.mp3" },
-          { text: "/hɛˈloʊ/", audio: "https://example.com/hello-alt.mp3" },
-        ],
-        senses: [
-          {
-            definition: "A greeting (salutation) said when meeting someone.",
-            examples: ["Hello, everyone."],
-            synonyms: ["hi", "hey"],
-            antonyms: ["bye"],
-          },
-        ],
-      },
-    ],
-  };
-
-  const normalized = normalizeFreeDictionaryResponse("hello", payload);
-
-  expect(normalized).not.toBeNull();
-  expect(normalized.word).toBe("hello");
-  expect(normalized.phonetics).toHaveLength(1);
-  expect(normalized.phonetics[0].text).toBe("/həˈloʊ/");
-  expect(normalized.phonetics[0].audio).toBe("https://example.com/hello.mp3");
-  expect(normalized.meanings[0].definitions[0].definition).toBe(
-    "A greeting (salutation) said when meeting someone.",
-  );
-  expect(normalized.meanings[0].definitions[0].synonyms).toEqual(["hi", "hey"]);
-  expect(normalized.meanings[0].definitions[0].antonyms).toEqual(["bye"]);
-});
-
-test("deduplicates repeated part-of-speech sections", () => {
-  const payload = {
-    word: "cat",
-    entries: [
-      {
-        partOfSpeech: "noun",
-        pronunciations: [{ text: "/kæt/" }],
-        senses: [{ definition: "A small domesticated feline." }],
-      },
-      {
-        partOfSpeech: "noun",
-        pronunciations: [{ text: "/kæt/" }],
-        senses: [{ definition: "A small domesticated feline." }],
-      },
-      {
-        partOfSpeech: "verb",
-        pronunciations: [{ text: "/kæt/" }],
-        senses: [{ definition: "To vomit." }],
-      },
-      {
-        partOfSpeech: "adjective",
-        pronunciations: [{ text: "/kæt/" }],
-        senses: [{ definition: "Descriptive of something cunning." }],
-      },
-    ],
-  };
-
-  const normalized = normalizeFreeDictionaryResponse("cat", payload);
-
-  expect(normalized.meanings.map((meaning) => meaning.partOfSpeech)).toEqual([
-    "noun",
-    "verb",
-    "adjective",
-  ]);
-  expect(normalized.meanings[0].definitions).toHaveLength(1);
+  expect(result.word).toBe("cat");
+  expect(result.phonetics[0]).toEqual({
+    text: "/kæt/",
+    audio: "https://example.com/cat.mp3",
+  });
+  expect(result.meanings[0].definitions[0].example).toBe("The cat slept.");
+  expect(result.meanings[0].synonyms).toEqual(["kitty"]);
+  expect(result.meanings[0].antonyms).toEqual(["dog"]);
 });
