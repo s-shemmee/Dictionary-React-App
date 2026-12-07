@@ -90,7 +90,7 @@ The app follows a simple flow:
 
 The API keys are only used by server-side API handlers. Add these environment variables in Vercel project settings for production and to `.env.local` for local development:
 
-- `MERRIAM_WEBSTER_DICTIONARY_KEY` — optional Merriam-Webster Collegiate Dictionary API key; the app falls back to the free dictionary API if it is absent or rejected
+- `MERRIAM_WEBSTER_DICTIONARY_KEY` — optional Merriam-Webster Collegiate Dictionary API key; if it is absent or rejected, the app falls back to Dictionary API and Free Dictionary API
 - `MERRIAM_WEBSTER_THESAURUS_KEY` — optional Merriam-Webster Collegiate Thesaurus API key; Datamuse supplies related words when it is absent or rejected
 - `PEXELS_KEY` — Pexels API key for related images
 
@@ -114,6 +114,7 @@ A live demo of the app is available here:
 - Built by [s-shemmee](https://github.com/s-shemmee)
 - Uses the [Merriam-Webster Dictionary API](https://dictionaryapi.com/products/api-collegiate-dictionary) for definitions, examples, pronunciation, and audio
 - Uses the [Merriam-Webster Thesaurus API](https://dictionaryapi.com/products/api-collegiate-thesaurus) for synonyms and antonyms
+- Uses [Dictionary API](https://dictionaryapi.dev/) and [Free Dictionary API](https://freedictionaryapi.com/) as dictionary fallbacks, with [Datamuse](https://www.datamuse.com/api/) for related words
 - Uses the [Pexels API](https://www.pexels.com/api/documentation/) for related images
 
 ## Contributing
