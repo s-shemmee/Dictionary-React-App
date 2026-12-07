@@ -118,3 +118,35 @@ test("normalizes free dictionary data and Datamuse related-word fallbacks", () =
   expect(result.meanings[0].synonyms).toEqual(["kitty"]);
   expect(result.meanings[0].antonyms).toEqual(["dog"]);
 });
+
+test("normalizes the alternate free dictionary response shape", () => {
+  const result = normalizeFreeDictionaryResponse("cat", {
+    word: "cat",
+    entries: [
+      {
+        partOfSpeech: "noun",
+        pronunciations: [{ text: "/kæt/" }],
+        synonyms: ["feline"],
+        senses: [
+          {
+            definition: "A small domesticated feline.",
+            examples: [{ text: "The cat slept." }],
+          },
+        ],
+      },
+    ],
+  });
+
+  expect(result.word).toBe("cat");
+  expect(result.phonetics[0].text).toBe("/kæt/");
+  expect(result.meanings[0]).toMatchObject({
+    partOfSpeech: "noun",
+    definitions: [
+      {
+        definition: "A small domesticated feline.",
+        example: "The cat slept.",
+      },
+    ],
+    synonyms: ["feline"],
+  });
+});

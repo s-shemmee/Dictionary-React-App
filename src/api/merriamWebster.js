@@ -147,16 +147,29 @@ export const normalizeFreeDictionaryResponse = (
   payload = [],
   relatedWords = {},
 ) => {
-  if (!Array.isArray(payload)) return null;
+  const entryList = Array.isArray(payload?.entries)
+    ? payload.entries
+    : Array.isArray(payload)
+      ? payload
+      : [payload];
 
-  const entries = payload.filter(
-    (entry) => entry && Array.isArray(entry.meanings),
+  const entries = entryList.filter(
+    (entry) =>
+      entry &&
+      typeof entry === "object" &&
+      (Array.isArray(entry.meanings) || Array.isArray(entry.senses)),
   );
   if (entries.length === 0) return null;
 
   const groupedMeanings = new Map();
   entries.forEach((entry) => {
-    entry.meanings.forEach((entryMeaning) => {
+    const meaningGroups =
+      Array.isArray(entry.meanings) &&
+      entry.meanings.some((meaning) => Array.isArray(meaning?.definitions))
+        ? entry.meanings
+        : [entry];
+
+    meaningGroups.forEach((entryMeaning) => {
       const partOfSpeech = entryMeaning.partOfSpeech || "Word";
       const key = partOfSpeech.toLowerCase();
       const meaning = groupedMeanings.get(key) || {
@@ -166,8 +179,16 @@ export const normalizeFreeDictionaryResponse = (
         antonyms: [],
       };
 
-      (entryMeaning.definitions || []).forEach((item) => {
-        const definition = cleanText(item?.definition || "");
+      const definitions = Array.isArray(entryMeaning.definitions)
+        ? entryMeaning.definitions
+        : Array.isArray(entryMeaning.senses)
+          ? entryMeaning.senses
+          : [];
+
+      definitions.forEach((item) => {
+        const definition = cleanText(
+          typeof item === "string" ? item : item?.definition || "",
+        );
         if (
           !definition ||
           meaning.definitions.some(
@@ -179,18 +200,31 @@ export const normalizeFreeDictionaryResponse = (
 
         meaning.definitions.push({
           definition,
-          example: cleanText(item?.example || ""),
-          synonyms: (item?.synonyms || []).map(cleanText).filter(Boolean),
-          antonyms: (item?.antonyms || []).map(cleanText).filter(Boolean),
+          example: cleanText(
+            item?.example ||
+              (Array.isArray(item?.examples)
+                ? item.examples
+                    .map((example) =>
+                      typeof example === "string"
+                        ? example
+                        : example?.text || example?.example || "",
+                    )
+                    .find(Boolean)
+                : ""),
+          ),
+          synonyms: normalizeRelatedWords(item?.synonyms),
+          antonyms: normalizeRelatedWords(item?.antonyms),
         });
       });
 
       meaning.synonyms.push(
-        ...(entryMeaning.synonyms || []).map(cleanText),
+        ...normalizeRelatedWords(entryMeaning.synonyms),
+        ...normalizeRelatedWords(entry.synonyms),
         ...(relatedWords.synonyms || []).map(cleanText),
       );
       meaning.antonyms.push(
-        ...(entryMeaning.antonyms || []).map(cleanText),
+        ...normalizeRelatedWords(entryMeaning.antonyms),
+        ...normalizeRelatedWords(entry.antonyms),
         ...(relatedWords.antonyms || []).map(cleanText),
       );
       meaning.synonyms = [...new Set(meaning.synonyms.filter(Boolean))];
@@ -200,14 +234,32 @@ export const normalizeFreeDictionaryResponse = (
   });
 
   const phonetic = entries
-    .flatMap((entry) => entry.phonetics || [])
-    .find((item) => item?.text || item?.audio);
+    .flatMap((entry) => [
+      ...(entry.phonetics || []),
+      ...(entry.pronunciations || []),
+    ])
+    .find((item) => item?.text || item?.audio || item?.url || item?.ogg);
 
   return {
-    word: word || entries[0].word || "",
+    word: word || payload?.word || entries[0].word || "",
     phonetics: phonetic
-      ? [{ text: phonetic.text || "", audio: phonetic.audio || "" }]
+      ? [
+          {
+            text: phonetic.text || phonetic.phonetic || "",
+            audio: phonetic.audio || phonetic.url || phonetic.ogg || "",
+          },
+        ]
       : [],
     meanings: [...groupedMeanings.values()],
   };
 };
+
+const normalizeRelatedWords = (items = []) =>
+  (Array.isArray(items) ? items : [])
+    .map((item) =>
+      typeof item === "string"
+        ? item
+        : item?.word || item?.wd || item?.text || "",
+    )
+    .map(cleanText)
+    .filter(Boolean);

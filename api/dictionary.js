@@ -3,6 +3,8 @@ const DICTIONARY_API_URL =
 const THESAURUS_API_URL =
   "https://www.dictionaryapi.com/api/v3/references/thesaurus/json";
 const FREE_DICTIONARY_URL = "https://api.dictionaryapi.dev/api/v2/entries/en";
+const FREE_DICTIONARY_FALLBACK_URL =
+  "https://freedictionaryapi.com/api/v1/entries/en";
 
 const fetchJsonArray = async (url) => {
   try {
@@ -37,18 +39,33 @@ const fetchDatamuseWords = async (word, relation) => {
 };
 
 const fetchDictionaryFallback = async (word) => {
-  try {
-    const payload = await fetchJsonArray(
-      `${FREE_DICTIONARY_URL}/${encodeURIComponent(word)}`,
-    );
-    if (payload?.some((entry) => Array.isArray(entry?.meanings))) {
-      return payload;
+  const encodedWord = encodeURIComponent(word);
+  const sources = [
+    `${FREE_DICTIONARY_URL}/${encodedWord}`,
+    `${FREE_DICTIONARY_FALLBACK_URL}/${encodedWord}`,
+  ];
+
+  for (const url of sources) {
+    try {
+      const response = await fetch(url);
+      if (!response.ok) continue;
+
+      const payload = await response.json();
+      const hasDefinitions =
+        (Array.isArray(payload) &&
+          payload.some((entry) => Array.isArray(entry?.meanings))) ||
+        (Array.isArray(payload?.entries) &&
+          payload.entries.some(
+            (entry) =>
+              Array.isArray(entry?.senses) || Array.isArray(entry?.meanings),
+          ));
+      if (hasDefinitions) return payload;
+    } catch (error) {
+      console.warn(
+        "Free dictionary provider request failed:",
+        error instanceof Error ? error.name : "Unknown error",
+      );
     }
-  } catch (error) {
-    console.warn(
-      "Free dictionary lookup failed:",
-      error instanceof Error ? error.name : "Unknown error",
-    );
   }
 
   return [];

@@ -126,4 +126,44 @@ describe("dictionary API function", () => {
       relatedWords: { synonyms: ["feline"], antonyms: ["dog"] },
     });
   });
+
+  it("uses the second public dictionary when the primary one has no entry", async () => {
+    vi.stubEnv("MERRIAM_WEBSTER_DICTIONARY_KEY", "");
+    vi.stubEnv("MERRIAM_WEBSTER_THESAURUS_KEY", "");
+    const alternateDictionary = {
+      word: "cat",
+      entries: [
+        {
+          partOfSpeech: "noun",
+          senses: [{ definition: "A small feline." }],
+        },
+      ],
+    };
+    vi.stubGlobal(
+      "fetch",
+      vi
+        .fn()
+        .mockResolvedValueOnce({ ok: false, status: 404 })
+        .mockResolvedValueOnce({
+          ok: true,
+          json: async () => alternateDictionary,
+        })
+        .mockResolvedValueOnce({ ok: true, json: async () => [] })
+        .mockResolvedValueOnce({ ok: true, json: async () => [] }),
+    );
+    const response = createResponse();
+
+    await handler({ query: { word: "cat" } }, response);
+
+    expect(fetch).toHaveBeenNthCalledWith(
+      2,
+      "https://freedictionaryapi.com/api/v1/entries/en/cat",
+    );
+    expect(response.json).toHaveBeenCalledWith({
+      provider: "free-dictionary",
+      dictionary: alternateDictionary,
+      thesaurus: [],
+      relatedWords: { synonyms: [], antonyms: [] },
+    });
+  });
 });
