@@ -18,11 +18,16 @@ it("plays available pronunciation audio", () => {
     }),
   );
 
-  render(<AudioPlayer audioUrl="https://example.com/cat.mp3" word="cat" />);
+  const { container } = render(
+    <AudioPlayer audioUrl="https://example.com/cat.mp3" word="cat" />,
+  );
   fireEvent.click(
     screen.getByRole("button", { name: "Play pronunciation of cat" }),
   );
 
+  expect(
+    container.querySelector('svg[data-icon="volume-high"]'),
+  ).toBeInTheDocument();
   expect(play).toHaveBeenCalledOnce();
 });
 

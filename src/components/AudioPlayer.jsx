@@ -1,4 +1,6 @@
 import React from "react";
+import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
+import { faVolumeHigh } from "@fortawesome/free-solid-svg-icons";
 import "../styles/Audio.css";
 
 export default function AudioPlayer({ audioUrl, word = "" }) {
@@ -43,7 +45,7 @@ export default function AudioPlayer({ audioUrl, word = "" }) {
         aria-label={`Play pronunciation${word ? ` of ${word}` : ""}`}
         onClick={handleClick}
       >
-        <i className="icon fas fa-volume-up"></i>
+        <FontAwesomeIcon icon={faVolumeHigh} aria-hidden="true" />
       </button>
     </div>
   );
